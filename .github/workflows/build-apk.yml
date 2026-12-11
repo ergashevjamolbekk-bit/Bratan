@@ -26,11 +26,23 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Restore Debug Keystore
+      - name: Restore or Generate Debug Keystore
         run: |
-          if [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+          if [ -s debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore || rm -f debug.keystore
           fi
+          if [ ! -s debug.keystore ]; then
+            keytool -genkeypair -noprompt -v \
+              -keystore debug.keystore \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass android \
+              -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          ls -lh debug.keystore
 
       - name: Prepare Release Keystore
         id: keystore
@@ -45,7 +57,7 @@ jobs:
             echo "key_password=$KEY_PASSWORD" >> "$GITHUB_OUTPUT"
           else
             PASS="bratan_ci_keystore_pass"
-            keytool -genkeypair -v \
+            keytool -genkeypair -noprompt -v \
               -keystore my-upload-key.jks \
               -alias upload \
               -keyalg RSA \
