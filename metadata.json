@@ -1,0 +1,6 @@
+{
+  "name": "Bratan",
+  "description": "Ko'cha tilida hazil-mutoyiba bilan kayfiyatni ko'taradigan yaqin do'st ilovasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
