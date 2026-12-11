@@ -39,8 +39,8 @@ class VoiceAudioManager(private val context: Context) {
                     if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                         tts.setLanguage(Locale.getDefault())
                     }
-                    tts.setPitch(1.05f)
-                    tts.setSpeechRate(1.05f)
+                    tts.setPitch(0.96f)
+                    tts.setSpeechRate(1.0f)
                     isSystemTtsReady = true
                 }
             }
@@ -196,7 +196,11 @@ class VoiceAudioManager(private val context: Context) {
                 if (id == utteranceId) onCompleted()
             }
         })
-        val cleaned = text.replace(Regex("[\\p{So}\\p{Cn}]+"), " ").trim()
+        val cleaned = text
+            .replace(Regex("<[^>]+>"), " ")
+            .replace(Regex("[\\p{So}\\p{Cn}]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
         tts.speak(cleaned, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         return true
     }

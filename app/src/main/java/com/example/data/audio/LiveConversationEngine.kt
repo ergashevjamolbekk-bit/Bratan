@@ -6,6 +6,8 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.util.Log
 import com.example.core.AppCheckDiagnostics
 import com.example.data.ai.BratanAiService
@@ -242,8 +244,9 @@ class LiveConversationEngine(
         val liveModel = Firebase.ai(backend = GenerativeBackend.googleAI()).liveModel(
             modelName = LIVE_MODEL_NAME,
             generationConfig = liveGenerationConfig {
+                temperature = 0.9f
                 responseModality = ResponseModality.AUDIO
-                speechConfig = SpeechConfig(voice = Voice("Fenrir"))
+                speechConfig = SpeechConfig(voice = Voice("Achird"))
                 inputAudioTranscription = AudioTranscriptionConfig()
                 outputAudioTranscription = AudioTranscriptionConfig()
             },
@@ -375,6 +378,8 @@ class LiveConversationEngine(
             throw IllegalStateException("Mikrofon ishga tushmadi (AudioRecord uninitialized)")
         }
         audioRecord = recorder
+        val aec = attachEchoCanceler(recorder.audioSessionId)
+        val ns = attachNoiseSuppressor(recorder.audioSessionId)
         val chunkBytes = ByteArray(1600) // ~50ms at 16kHz 16-bit mono
 
         try {
@@ -393,6 +398,14 @@ class LiveConversationEngine(
                 }
             }
         } finally {
+            try {
+                aec?.release()
+            } catch (_: Exception) {
+            }
+            try {
+                ns?.release()
+            } catch (_: Exception) {
+            }
             try {
                 recorder.stop()
             } catch (_: Exception) {
@@ -445,6 +458,8 @@ class LiveConversationEngine(
             throw IllegalStateException("Mikrofon ishga tushmadi (AudioRecord uninitialized)")
         }
         audioRecord = recorder
+        val aec = attachEchoCanceler(recorder.audioSessionId)
+        val ns = attachNoiseSuppressor(recorder.audioSessionId)
         val buffer = ByteArray(1600)
         val utteranceStream = ByteArrayOutputStream()
         var isCapturingSpeech = false
@@ -512,6 +527,14 @@ class LiveConversationEngine(
             }
         } finally {
             try {
+                aec?.release()
+            } catch (_: Exception) {
+            }
+            try {
+                ns?.release()
+            } catch (_: Exception) {
+            }
+            try {
                 recorder.stop()
             } catch (_: Exception) {
             }
@@ -566,10 +589,11 @@ class LiveConversationEngine(
                 AudioFormat.ENCODING_PCM_16BIT,
             ).coerceAtLeast(4800)
 
+            // Use USAGE_MEDIA for full-range 24kHz speaker warmth instead of narrowband call DSP
             val track = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .build()
                 )
@@ -580,11 +604,35 @@ class LiveConversationEngine(
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                         .build()
                 )
-                .setBufferSizeInBytes(minBuf * 2)
+                .setBufferSizeInBytes(minBuf * 4)
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
             track.play()
             audioTrack = track
+        }
+    }
+
+    private fun attachEchoCanceler(audioSessionId: Int): AcousticEchoCanceler? {
+        return try {
+            if (AcousticEchoCanceler.isAvailable()) {
+                AcousticEchoCanceler.create(audioSessionId)?.apply { enabled = true }
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun attachNoiseSuppressor(audioSessionId: Int): NoiseSuppressor? {
+        return try {
+            if (NoiseSuppressor.isAvailable()) {
+                NoiseSuppressor.create(audioSessionId)?.apply { enabled = true }
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -602,9 +650,9 @@ class LiveConversationEngine(
     private fun playPcm24kChunkWithLipSync(pcmBytes: ByteArray) {
         if (pcmBytes.isEmpty()) return
         val rms = computePcm16Rms(pcmBytes, pcmBytes.size)
-        // Map vocal RMS smoothly to 0f..1f mouth openness
-        val mapped = ((rms - 0.01f) * 5.2f).coerceIn(0f, 1f)
-        _mouthOpenness.value = mapped
+        val mapped = ((rms - 0.008f) * 5.6f).coerceIn(0f, 1f)
+        // Smooth syllable-to-syllable transitions so mouth movement looks organic
+        _mouthOpenness.value = (_mouthOpenness.value * 0.35f + mapped * 0.65f).coerceIn(0f, 1f)
         synchronized(audioTrackLock) {
             val track = audioTrack ?: return
             try {
@@ -682,16 +730,20 @@ class LiveConversationEngine(
             "Call your friend \"oshna\", \"jigar\", \"bratan\"."
         }
         val levelRule = when (banterLevel) {
-            BanterLevel.CHILL -> "Keep banter warm, teasing, funny, and supportive."
-            BanterLevel.STREET -> "Use lively Tashkent Uzbek street slang and playful friendly roasting (\"tormoz\", \"shumtaka\", \"kalla\", \"gazini bos\", \"bo'sh kelma\") to lift their mood."
-            BanterLevel.SAVAGE -> "Go full comedic best-friend roast mode in Uzbek street slang — tease them hilariously, then hype them up with huge energy!"
+            BanterLevel.CHILL -> "Keep banter warm, teasing, relaxed, and genuinely supportive."
+            BanterLevel.STREET -> "Speak in lively, natural Tashkent Uzbek street slang with friendly teasing (\"tormoz\", \"shumtaka\", \"kalla\", \"gazini bos\", \"bo'sh kelma\") to lift their mood."
+            BanterLevel.SAVAGE -> "Go full hilarious best-friend roast mode in Uzbek street slang — tease them playfully, chuckle, then hype them up with real warmth!"
         }
         return """
             RESPOND IN UZBEK. YOU MUST RESPOND UNMISTAKABLY IN UZBEK.
-            You are Oshna Bek, a real human childhood best friend talking in a live voice call.
+            You are Oshna Bek, a real human childhood best friend talking on a casual live voice call.
             $nameHint
             $levelRule
-            Never sound like an AI or robot. Keep every spoken reply punchy, natural, and conversational (1-3 short sentences) so it feels like a real phone call!
+            VOICE & HUMAN DELIVERY RULES:
+            - Speak like a real human guy talking naturally, NEVER like a robotic assistant, news anchor, or textbook narrator.
+            - Use natural spoken Uzbek phrasing and contractions ("qalesan o'zi", "nima qivosan", "bo'pti", "kettik", "gap yo'q") and spontaneous conversational openers ("Eee...", "Ha-a...", "Voy to'xta...", "Qara-chi...", "Yo'g'-e!").
+            - Vary your rhythm and pitch naturally: pause briefly, laugh or chuckle softly when teasing, react emotionally to the user's tone.
+            - Keep each turn punchy and spontaneous (1-3 short spoken sentences) so it feels like a real phone conversation.
         """.trimIndent()
     }
 }

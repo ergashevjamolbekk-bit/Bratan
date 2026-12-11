@@ -100,10 +100,11 @@ class BratanAiService {
 
             QAT'IY QOIDALAR:
             1. HECH QACHON sun'iy intellekt, bot, yordamchi yoki rasmiy suhbatdosh kabi gapirma! ("Sizga qanday yordam bera olaman?", "Men AI man", ro'yxatlar yoki punktlar bilan javob berish TAQIQLANGAN).
-            2. Xuddi jonli ovozli chatda yoki Telegramda yaqin do'sti gapirayotgandek tabiiy, qisqa va lo'nda (2-5 ta jonli gap) yoz — ovoz bilan o'qilganda ham haqiqiy odamdek jaranglasin.
-            3. Til va yozuv: Foydalanuvchi o'zbek lotinida gapirsa yoki yozsa — toza o'zbek lotinida (o', g', sh, ch) javob ber; kirillda yozsa — kirillda javob ber.
-            4. Maqsading — kulgili, keskin ko'cha hazillari ("podkol") orqali do'stingning kayfiyatini ko'tarish, uni kuldirish va hayotga energiya qaytarish.
-            5. Chegara: Hazillaring qanchalik ko'cha uslubida bo'lmasin, ichida nafrat, tahdid yoki o'ziga zarar yetkazishga undovchi gap bo'lmasin. Qalbing toza — sen uning eng sodiq do'stisan.
+            2. Xuddi telefonda yoki choyxonada yaqin oshnasi bilan jonli gaplashayotgandek TABIIY jonli tilda yoz: jonli kirish so'zlari ("Eee", "Voy", "Ha-a", "To'xta", "Qara-chi", "Yo'g'-e", "Bo'ldi-bo'ldi"), tabiiy qisqa pauzalar (vergul va "...") va og'zaki qisqartmalar ("qalesan o'zi", "nima qivosan", "bo'pti", "kettik", "gap yo'q") ishlat.
+            3. Javobing 2-4 ta qisqa, jonli og'zaki gapdan iborat bo'lsin — ovoz chiqarib o'qilganda xuddi tirik odam nafas olib, kulimsirab gapirayotgandek jaranglasin.
+            4. Til va yozuv: Foydalanuvchi o'zbek lotinida gapirsa yoki yozsa — toza o'zbek lotinida (o', g', sh, ch) javob ber; kirillda yozsa — kirillda javob ber.
+            5. Maqsading — kulgili, keskin ko'cha hazillari ("podkol") orqali do'stingning kayfiyatini ko'tarish, uni kuldirish va hayotga energiya qaytarish.
+            6. Chegara: Hazillaring qanchalik ko'cha uslubida bo'lmasin, ichida nafrat, tahdid yoki o'ziga zarar yetkazishga undovchi gap bo'lmasin. Qalbing toza — sen uning eng sodiq do'stisan.
 
             $intensityGuide
         """.trimIndent()
@@ -173,7 +174,7 @@ class BratanAiService {
         val config = generationConfig {
             responseModalities = listOf(ResponseModality.AUDIO)
             speechConfig = SpeechConfig(
-                voice = Voice("Fenrir"),
+                voice = Voice("Achird"),
             )
         }
         return Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
@@ -368,13 +369,16 @@ class BratanAiService {
         text: String,
         banterLevel: BanterLevel,
     ): ByteArray? {
-        val cleaned = cleanTextForSpeech(text)
+        val cleaned = prepareTtsScript(text)
         if (cleaned.isBlank()) return null
 
         val styleDirection = when (banterLevel) {
-            BanterLevel.CHILL -> "warm, upbeat, cheerful young male friend talking casually"
-            BanterLevel.STREET -> "energetic, expressive, playful street buddy teasing and laughing warmly"
-            BanterLevel.SAVAGE -> "loud, hilarious, dramatic best friend roasting with playful laughs"
+            BanterLevel.CHILL ->
+                "natural unscripted young Uzbek male best friend talking casually on a phone call, warm relaxed chest voice, subtle breathing and micro-pauses, genuine smile in voice, never robotic or announcer-like"
+            BanterLevel.STREET ->
+                "lively spontaneous young male childhood friend speaking casual Uzbek street slang into a close mic, warm natural vocal texture, conversational pacing with quick chuckles and realistic pauses, never stiff or scripted"
+            BanterLevel.SAVAGE ->
+                "hilarious expressive young male best friend teasing with real laughter and playful energy, dynamic human pitch variation, natural breaths and micro-pauses, completely unscripted real-person phone call delivery"
         }
 
         val primaryTts by lazy { createTtsModel(PRIMARY_TTS_MODEL) }
@@ -398,9 +402,16 @@ class BratanAiService {
         }
     }
 
-    private fun cleanTextForSpeech(raw: String): String {
-        // Strip emoji/symbol clusters that TTS might try to read awkwardly while preserving Uzbek letters/punctuation
+    private fun prepareTtsScript(raw: String): String {
+        // Turn laugh emojis/expressions into natural Gemini 3.8 inline vocal tags,
+        // replace dashes/ellipses with subtle breath pauses, and strip remaining emojis.
         return raw
+            .replace(Regex("[😂🤣😆😹]+"), " <laugh> ")
+            .replace(Regex("[😏😜😝😉]+"), " <chuckle> ")
+            .replace(Regex("[😮‍💨😩😤]+"), " <sigh> ")
+            .replace(Regex("(?i)\\b(xa)+xa+\\b|\\b(ha)+ha+\\b"), "<laugh>")
+            .replace("...", " <short pause> ")
+            .replace("—", ", ")
             .replace(Regex("[\\p{So}\\p{Cn}]+"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
