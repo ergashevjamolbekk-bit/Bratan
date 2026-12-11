@@ -7,6 +7,7 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.util.Log
+import com.example.core.AppCheckDiagnostics
 import com.example.data.ai.BratanAiService
 import com.example.model.BanterLevel
 import com.example.model.ChatMessage
@@ -126,7 +127,9 @@ class LiveConversationEngine(
                 val msg = e.message.orEmpty().lowercase()
                 if ("app check" in msg || "403" in msg || "401" in msg) {
                     Log.e(TAG, "Live API auth/AppCheck error", e)
-                    _errorMessage.value = e.localizedMessage ?: "App Check yoki ruxsat xatoligi."
+                    val detail = AppCheckDiagnostics.statusDetail
+                    val base = e.localizedMessage ?: "App Check yoki ruxsat xatoligi."
+                    _errorMessage.value = if (!detail.isNullOrBlank()) "$base ($detail)" else base
                     _phase.value = LiveCallPhase.ERROR
                     return@launch
                 }

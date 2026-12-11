@@ -44,10 +44,11 @@ jobs:
           fi
           ls -lh debug.keystore
 
-      - name: Prepare Firebase google-services.json
+      - name: Prepare Firebase Config & reCAPTCHA App Check
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          RECAPTCHA_SITE_KEY: ${{ secrets.RECAPTCHA_SITE_KEY }}
         run: |
           if [ ! -s app/google-services.json ]; then
             if [ -n "$GOOGLE_SERVICES_JSON" ]; then
@@ -57,8 +58,14 @@ jobs:
             fi
           fi
           if [ ! -s app/google-services.json ]; then
-            echo "::error::app/google-services.json topilmadi! AI Studio Push to GitHub bu faylni xavfsizlik sabab yubormaydi. GitHub Settings -> Secrets -> Actions bo'limiga GOOGLE_SERVICES_JSON secretini qo'shing (AI Studio'dagi app/google-services.json matni) yoki APK'ni to'g'ridan-to'g'ri AI Studio sozlamalar menyusidan yarating."
+            echo "::error::app/google-services.json topilmadi! AI Studio Push to GitHub bu faylni xavfsizlik sabab yubormaydi. GitHub Settings -> Secrets -> Actions bo'limiga GOOGLE_SERVICES_JSON secretini qo'shing."
             exit 1
+          fi
+
+          if [ ! -s app/src/main/res/values/firebase_applet_config.xml ]; then
+            SITE_KEY="${RECAPTCHA_SITE_KEY:-6Lel1kQuAAAAAMLX3d8dVteQ-h39Vp8RsGAT-kTa}"
+            mkdir -p app/src/main/res/values
+            printf '<?xml version="1.0" encoding="utf-8" standalone="no"?>\n<resources>\n    <string name="recaptcha_site_key" translatable="false">%s</string>\n</resources>\n' "$SITE_KEY" > app/src/main/res/values/firebase_applet_config.xml
           fi
 
       - name: Prepare Release Keystore
@@ -87,19 +94,18 @@ jobs:
             echo "key_password=$PASS" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build Debug and Release APKs
+      - name: Build Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ steps.keystore.outputs.store_password }}
           KEY_PASSWORD: ${{ steps.keystore.outputs.key_password }}
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon
+          ./gradlew :app:assembleRelease --no-daemon
 
       - name: Prepare APK Artifacts
         run: |
           mkdir -p apk-artifacts
-          cp app/build/outputs/apk/debug/app-debug.apk apk-artifacts/Bratan-debug.apk
           cp app/build/outputs/apk/release/app-release.apk apk-artifacts/Bratan-release.apk
           ls -lh apk-artifacts/
 
@@ -116,5 +122,4 @@ jobs:
         with:
           files: |
             apk-artifacts/Bratan-release.apk
-            apk-artifacts/Bratan-debug.apk
           generate_release_notes: true

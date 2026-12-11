@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
+import com.example.core.AppCheckDiagnostics
 import com.example.data.ChatRepository
 import com.example.data.ai.BratanAiService
 import com.example.data.audio.LiveConversationEngine
@@ -584,10 +585,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
         val causeMsg = e.cause?.message?.takeIf { it.isNotBlank() }
         val baseMsg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Xatolik yuz berdi."
-        return if (causeMsg != null && causeMsg != baseMsg) {
-            "$baseMsg ($causeMsg)"
-        } else {
-            baseMsg
+        val diag = AppCheckDiagnostics.statusDetail?.takeIf {
+            "app check" in baseMsg.lowercase() || "403" in baseMsg
+        }
+        return buildString {
+            append(baseMsg)
+            if (causeMsg != null && causeMsg != baseMsg) {
+                append(" (").append(causeMsg).append(')')
+            }
+            if (!diag.isNullOrBlank()) {
+                append(" [").append(diag).append(']')
+            }
         }
     }
 
